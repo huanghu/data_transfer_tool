@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     PORT: int = 8000
     
     # 数据库配置
-    DATABASE_URL: str = "sqlite+aiosqlite:///./data_transfer.db"
+    DATABASE_URL: str = "sqlite+aiosqlite:///./data.db"
     
     # CORS配置
     ALLOWED_HOSTS: List[str] = ["http://localhost:3000", "http://localhost:5173"]

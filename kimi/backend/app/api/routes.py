@@ -6,10 +6,12 @@ from app.core.database import get_db
 from app.schemas.schemas import (
     DataSourceCreate, DataSourceUpdate, DataSourceResponse,
     MigrationTaskCreate, MigrationTaskUpdate, MigrationTaskResponse,
+    ValidationTaskCreate, ValidationTaskResponse,
     Response
 )
 from app.services.datasource_service import DataSourceService
 from app.services.migration_service import MigrationTaskService
+from app.services.validation_service import ValidationService
 
 # 创建主路由
 api_router = APIRouter()
@@ -409,6 +411,196 @@ async def cancel_migration_task(
         return Response(
             success=False,
             message=f"取消迁移任务失败: {str(e)}"
+        )# 校验任务相关路由
+@api_router.post("/validation-tasks", response_model=Response)
+async def create_validation_task(
+    task: ValidationTaskCreate,
+    db: AsyncSession = Depends(get_db)
+):
+    """创建校验任务"""
+    try:
+        # 检查数据源是否存在
+        source_ds = await DataSourceService.get_datasource(db, task.source_id)
+        target_ds = await DataSourceService.get_datasource(db, task.target_id)
+        
+        if not source_ds:
+            return Response(
+                success=False,
+                message=f"源数据源ID {task.source_id} 不存在"
+            )
+        
+        if not target_ds:
+            return Response(
+                success=False,
+                message=f"目标数据源ID {task.target_id} 不存在"
+            )
+        
+        # 创建校验任务
+        validation_task = await ValidationService.create_validation_task(db, task)
+        
+        return Response(
+            success=True,
+            message="校验任务创建成功",
+            data=validation_task.dict()
+        )
+    except Exception as e:
+        return Response(
+            success=False,
+            message=f"创建校验任务失败: {str(e)}"
+        )
+
+
+@api_router.get("/validation-tasks", response_model=Response)
+async def get_validation_tasks(
+    skip: int = 0,
+    limit: int = 100,
+    db: AsyncSession = Depends(get_db)
+):
+    """获取校验任务列表"""
+    try:
+        tasks = await ValidationService.get_validation_tasks(db, skip=skip, limit=limit)
+        return Response(
+            success=True,
+            message="获取校验任务列表成功",
+            data=[task.dict() for task in tasks]
+        )
+    except Exception as e:
+        return Response(
+            success=False,
+            message=f"获取校验任务列表失败: {str(e)}"
+        )
+
+
+@api_router.get("/validation-tasks/{task_id}", response_model=Response)
+async def get_validation_task(
+    task_id: int,
+    db: AsyncSession = Depends(get_db)
+):
+    """获取单个校验任务"""
+    try:
+        task = await ValidationService.get_validation_task(db, task_id)
+        if not task:
+            return Response(
+                success=False,
+                message=f"校验任务ID {task_id} 不存在"
+            )
+        
+        return Response(
+            success=True,
+            message="获取校验任务成功",
+            data=task.dict()
+        )
+    except Exception as e:
+        return Response(
+            success=False,
+            message=f"获取校验任务失败: {str(e)}"
+        )
+
+
+@api_router.post("/validation-tasks/{task_id}/start", response_model=Response)
+async def start_validation_task(
+    task_id: int,
+    db: AsyncSession = Depends(get_db)
+):
+    """启动校验任务"""
+    try:
+        success = await ValidationService.start_validation_task(db, task_id)
+        if not success:
+            return Response(
+                success=False,
+                message=f"启动校验任务失败: 任务不存在或状态不正确"
+            )
+        
+        return Response(
+            success=True,
+            message="校验任务已启动"
+        )
+    except Exception as e:
+        return Response(
+            success=False,
+            message=f"启动校验任务失败: {str(e)}"
+        )
+
+
+@api_router.post("/migration-tasks/validate-real-time", response_model=Response)
+async def real_time_validation(
+    source_id: int,
+    target_id: int,
+    table_name: str,
+    db: AsyncSession = Depends(get_db)
+):
+    """实时校验源表和目标表的数据一致性"""
+    try:
+        # 获取源和目标数据源
+        source_ds = await DataSourceService.get_datasource(db, source_id)
+        target_ds = await DataSourceService.get_datasource(db, target_id)
+        
+        if not source_ds:
+            return Response(
+                success=False,
+                message=f"源数据源ID {source_id} 不存在"
+            )
+        
+        if not target_ds:
+            return Response(
+                success=False,
+                message=f"目标数据源ID {target_id} 不存在"
+            )
+        
+        # 创建数据库连接
+        from app.services.database_service import DatabaseConnection
+        source_conn = DatabaseConnection(
+            db_type=source_ds.db_type,
+            host=source_ds.host,
+            port=source_ds.port,
+            database=source_ds.database,
+            username=source_ds.username,
+            password=source_ds.password
+        )
+        
+        target_conn = DatabaseConnection(
+            db_type=target_ds.db_type,
+            host=target_ds.host,
+            port=target_ds.port,
+            database=target_ds.database,
+            username=target_ds.username,
+            password=target_ds.password
+        )
+        
+        # 测试连接
+        if not await source_conn.test_connection():
+            return Response(
+                success=False,
+                message="源数据源连接失败"
+            )
+        
+        if not await target_conn.test_connection():
+            return Response(
+                success=False,
+                message="目标数据源连接失败"
+            )
+        
+        # 执行实时校验
+        from app.models.models import ValidationTask
+        task = ValidationTask(
+            source_id=source_id,
+            target_id=target_id,
+            source_table=table_name,
+            target_table=table_name,
+            validation_type="real-time"
+        )
+        
+        result = await ValidationService._real_time_validation(source_conn, target_conn, task)
+        
+        return Response(
+            success=True,
+            message="实时校验成功",
+            data=result.dict()
+        )
+    except Exception as e:
+        return Response(
+            success=False,
+            message=f"实时校验失败: {str(e)}"
         )
 
 
@@ -435,4 +627,44 @@ async def get_task_progress(
         return Response(
             success=False,
             message=f"获取任务进度失败: {str(e)}"
+        )
+
+
+@api_router.post("/migration-tasks/validate-real-time", response_model=Response)
+async def real_time_validation(
+    source_id: int,
+    target_id: int,
+    table_name: str,
+    db: AsyncSession = Depends(get_db)
+):
+    """实时对比源和目标表的数据"""
+    try:
+        # 获取源和目标数据源
+        source_ds = await DataSourceService.get_datasource(db, source_id)
+        target_ds = await DataSourceService.get_datasource(db, target_id)
+        
+        if not source_ds:
+            return Response(
+                success=False,
+                message=f"源数据源ID {source_id} 不存在"
+            )
+        
+        if not target_ds:
+            return Response(
+                success=False,
+                message=f"目标数据源ID {target_id} 不存在"
+            )
+        
+        # 执行实时对比
+        validation_result = await ValidationService.real_time_validation(source_ds, target_ds, table_name)
+        
+        return Response(
+            success=True,
+            message="实时对比完成",
+            data=validation_result.dict()
+        )
+    except Exception as e:
+        return Response(
+            success=False,
+            message=f"实时对比失败: {str(e)}"
         )

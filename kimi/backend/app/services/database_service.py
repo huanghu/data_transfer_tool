@@ -14,8 +14,8 @@ logger = logging.getLogger(__name__)
 class DatabaseConnection:
     """数据库连接管理器"""
     
-    def __init__(self, db_type: DatabaseType, host: str, port: int, 
-                 database: str, username: str, password: str):
+    def __init__(self, db_type: DatabaseType, database: str, host: Optional[str] = None, port: Optional[int] = None, 
+                 username: Optional[str] = None, password: Optional[str] = None):
         self.db_type = db_type
         self.host = host
         self.port = port

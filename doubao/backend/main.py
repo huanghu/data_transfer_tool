@@ -6,6 +6,7 @@ from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker, Session
 from datetime import datetime
 import os
+from validation_service import ValidationService, ValidationResult
 
 app = FastAPI(title="数据迁移工具后端服务")
 
@@ -244,27 +245,67 @@ def start_migration_task(task_id: int, db: Session = Depends(get_db)):
     if task.status != "pending":
         raise HTTPException(status_code=400, detail="只有待执行状态的任务才能启动")
     
+    # 获取数据源信息
+    source = db.query(DataSource).filter(DataSource.id == task.source_id).first()
+    target = db.query(DataSource).filter(DataSource.id == task.target_id).first()
+    
+    if not source or not target:
+        raise HTTPException(status_code=404, detail="数据源不存在")
+    
+    # 执行迁移前校验
+    try:
+        validation_result = ValidationService.pre_migration_validation(source, target, task.table_names)
+        
+        # 构建任务描述
+        task_description = "任务已开始执行...\n"
+        if task.table_names:
+            task_description += f"迁移表: {task.table_names}\n"
+        else:
+            task_description += "迁移表: 所有表\n"
+        
+        if task.migrate_structure:
+            task_description += "包含结构迁移\n"
+        else:
+            task_description += "不包含结构迁移\n"
+        
+        if task.migrate_records:
+            task_description += "包含记录迁移\n"
+        else:
+            task_description += "不包含记录迁移\n"
+        
+        task_description += "\n迁移前校验结果:\n"
+        task_description += f"状态: {validation_result.status}\n"
+        
+        if validation_result.compatibility_issues:
+            task_description += "兼容性问题:\n"
+            for issue in validation_result.compatibility_issues:
+                task_description += f"- {issue}\n"
+        
+        if validation_result.error_message:
+            task_description += f"错误信息: {validation_result.error_message}\n"
+        
+        if validation_result.status == "failed":
+            task.status = "failed"
+            task.progress = 0
+            task.log = task_description
+            db.commit()
+            db.refresh(task)
+            raise HTTPException(status_code=400, detail=f"迁移前校验失败: {validation_result.error_message}")
+        
+        if validation_result.status == "warning" and validation_result.compatibility_issues:
+            task_description += "\n警告: 存在兼容性问题，迁移可能会遇到问题。\n"
+        
+    except Exception as e:
+        task.status = "failed"
+        task.progress = 0
+        task.log = f"校验失败: {str(e)}"
+        db.commit()
+        db.refresh(task)
+        raise HTTPException(status_code=400, detail=f"迁移前校验失败: {str(e)}")
+    
     # 这里可以添加实际的数据迁移逻辑
     task.status = "running"
     task.progress = 0
-    
-    # 构建任务描述
-    task_description = "任务已开始执行...\n"
-    if task.table_names:
-        task_description += f"迁移表: {task.table_names}\n"
-    else:
-        task_description += "迁移表: 所有表\n"
-    
-    if task.migrate_structure:
-        task_description += "包含结构迁移\n"
-    else:
-        task_description += "不包含结构迁移\n"
-    
-    if task.migrate_records:
-        task_description += "包含记录迁移\n"
-    else:
-        task_description += "不包含记录迁移\n"
-    
     task.log = task_description
     
     db.commit()
