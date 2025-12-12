@@ -9,6 +9,7 @@ from sqlalchemy import select, delete
 from app.models.models import MigrationTask, TaskStatus, DataSource
 from app.schemas.schemas import MigrationTaskCreate, MigrationTaskUpdate
 from app.services.database_service import DatabaseConnection
+from app.services.validation_service import ValidationService, ValidationResult
 
 logger = logging.getLogger(__name__)
 
@@ -167,6 +168,20 @@ class MigrationTaskService:
                 task.progress = 100
                 task.status = TaskStatus.COMPLETED
                 task.completed_at = datetime.now()
+                
+                # 执行迁移后校验
+                validation_result = await ValidationService.post_migration_validation(source_ds, target_ds, task.source_table)
+                
+                # 记录校验结果
+                if hasattr(task, 'validation_result'):
+                    task.validation_result = json.dumps(validation_result.dict())
+                
+                if validation_result.status == "failed":
+                    task.status = TaskStatus.FAILED
+                    task.error_message = f"迁移后校验失败: {validation_result.error_message}"
+                elif validation_result.status == "warning":
+                    task.warning_message = "迁移后校验发现一些问题"
+                
                 await db.commit()
                 
         except Exception as e:

@@ -68,11 +68,11 @@ class DataSourceService:
         try:
             connection = DatabaseConnection(
                 db_type=datasource.db_type,
-                host=datasource.host,
-                port=datasource.port,
                 database=datasource.database,
-                username=datasource.username,
-                password=datasource.password
+                host=datasource.host if datasource.db_type != DatabaseType.sqlite else None,
+                port=datasource.port if datasource.db_type != DatabaseType.sqlite else None,
+                username=datasource.username if datasource.db_type != DatabaseType.sqlite else None,
+                password=datasource.password if datasource.db_type != DatabaseType.sqlite else None
             )
             return await connection.test_connection()
         except Exception as e:
@@ -89,11 +89,11 @@ class DataSourceService:
         try:
             connection = DatabaseConnection(
                 db_type=datasource.db_type,
-                host=datasource.host,
-                port=datasource.port,
                 database=datasource.database,
-                username=datasource.username,
-                password=datasource.password
+                host=datasource.host if datasource.db_type != DatabaseType.sqlite else None,
+                port=datasource.port if datasource.db_type != DatabaseType.sqlite else None,
+                username=datasource.username if datasource.db_type != DatabaseType.sqlite else None,
+                password=datasource.password if datasource.db_type != DatabaseType.sqlite else None
             )
             return await connection.get_tables()
         except Exception as e:

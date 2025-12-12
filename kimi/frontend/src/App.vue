@@ -1,8 +1,9 @@
 <script setup>
+import { Check, Coin, Operation, Setting } from '@element-plus/icons-vue'
 import { ref } from 'vue'
-import { Operation, Coin, Setting } from '@element-plus/icons-vue'
-import MigrationTask from './components/MigrationTask.vue'
 import DataSourceManager from './components/DataSourceManager.vue'
+import DataValidation from './components/DataValidation.vue'
+import MigrationTask from './components/MigrationTask.vue'
 
 const activeTab = ref('datasource')
 </script>
@@ -46,6 +47,16 @@ const activeTab = ref('datasource')
                 </span>
               </template>
               <MigrationTask />
+            </el-tab-pane>
+            
+            <el-tab-pane label="数据校验" name="validation">
+              <template #label>
+                <span>
+                  <el-icon><Check /></el-icon>
+                  数据校验
+                </span>
+              </template>
+              <DataValidation />
             </el-tab-pane>
             
             <el-tab-pane label="系统设置" name="settings">

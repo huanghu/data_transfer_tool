@@ -5,7 +5,8 @@ import uvicorn
 
 from app.core.config import settings
 from app.core.database import init_db
-from app.api.routes import api_router
+from app.api import api_router
+from app.models.models import DataSource, MigrationTask, ValidationTask
 
 
 @asynccontextmanager
