@@ -25,6 +25,12 @@ class ValidationStatus(str, enum.Enum):
     FAILED = "failed"
 
 
+class ValidationType(str, enum.Enum):
+    MIGRATION_PRE = "migration-pre"
+    MIGRATION_POST = "migration-post"
+    REAL_TIME = "real-time"
+
+
 class DataSource(Base):
     __tablename__ = "data_sources"
     
